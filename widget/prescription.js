@@ -1,4 +1,4 @@
-import { createInteractionPanel } from "./ddi.js?v=diagnosis-form-reset";
+import { createInteractionPanel } from "./ddi.js?v=duplicate-text";
 
 const form = document.querySelector("#prescription-form");
 const diagnosis = document.querySelector("#diagnosis");
@@ -65,13 +65,20 @@ function ingredientLines(input) {
 }
 
 function showDuplicateErrors(duplicates = []) {
+  const inputs = medicationInputs();
+  const seen = new Set();
   const byInput = new Map();
+  for (const value of inputs.flatMap(ingredientLines)) {
+    const key = value.toLowerCase();
+    if (seen.has(key)) byInput.set(key, value);
+    seen.add(key);
+  }
   for (const duplicate of duplicates) {
     for (const value of duplicate.inputs ?? []) {
       byInput.set(value.toLowerCase(), duplicate.name);
     }
   }
-  for (const input of medicationInputs()) {
+  for (const input of inputs) {
     const names = new Set(ingredientLines(input)
       .map(value => byInput.get(value.toLowerCase())).filter(Boolean));
     const error = input.parentElement.querySelector(".field-error");
