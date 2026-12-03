@@ -14,6 +14,10 @@ Run `python3 server.py --demo` from this directory. Open the printed URL and ent
 
 Use **Add medication** to create a row for each prescribed product. Use **Remove** to delete a row. List each active ingredient in a combination product on its own line in the same row. Click **Ask** to compare every unordered pair of distinct recognized ingredients across all rows, including pairs within a single combination product. Up to 200 ingredient entries can be submitted at once. Expand **All submitted pairs** to see each pair and its outcome. Unrecognized or ambiguous ingredients remain in the report with their pairs marked unchecked. The dataset records two-drug interactions. Combined effects involving three or more ingredients require separate review. The diagnosis field is for manual review.
 
+## Reuse recent searches
+
+Click **Ask** to remember the entered diagnosis and individual medication ingredients for the current browser tab. Type the beginning of a saved entry and select a suggestion below the box. In a multiline medication box, the suggestion replaces the current line. History survives a refresh and stays in the browser tab. Use non-identifying example diagnoses in demos.
+
 ## Run the bundled test prescriptions
 
 Run `python3 server.py --test-data` from this directory. See the [test dataset guide](test-data/README.md) and [nine API test cases with expected results](test-data/test-cases.json). The CSV fixtures contain fictional ingredients and ratings for software testing only.

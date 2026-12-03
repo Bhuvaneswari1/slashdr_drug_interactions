@@ -16,6 +16,9 @@ button { padding: .75rem 1.15rem; background: #164a60; color: white; font: inher
 .medication-row { margin-block: .75rem; padding: .85rem; border: 1px solid #d8e3e8; border-radius: .6rem; background: #f8fafb; }
 .medication-row textarea { margin-bottom: 0; background: white; }
 .medication-row textarea[aria-invalid="true"] { border: 2px solid #941f2c; }
+.search-suggestions { margin: .35rem 0 .75rem; padding: .25rem; border: 1px solid #b2c8d2; border-radius: .4rem; background: white; }
+.search-suggestions button { display: block; width: 100%; text-align: left; color: #164a60; background: white; padding: .5rem .65rem; overflow-wrap: anywhere; }
+.search-suggestions button:hover, .search-suggestions button:focus-visible { background: #eef5f8; }
 .field-error { margin: .4rem 0 0; color: #941f2c; font-weight: 650; }
 .secondary { background: #eef5f8; color: #164a60; border: 1px solid #b2c8d2; }
 .remove { padding: .3rem .65rem; border-radius: .3rem; }
@@ -41,5 +44,5 @@ a { color: #164a60; }
     <p>Checker unavailable. Start the server and open the URL printed in the terminal.</p>
   </section>
 </main>
-<script type="module" src="./prescription.js?v=diagnosis-review-tab"></script>
+<script type="module" src="./prescription.js?v=search-history"></script>
 </html>

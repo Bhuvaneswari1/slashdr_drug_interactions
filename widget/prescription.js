@@ -1,4 +1,4 @@
-import { createInteractionPanel } from "./ddi.js?v=diagnosis-review-tab";
+import { createInteractionPanel } from "./ddi.js?v=search-history";
 
 const form = document.querySelector("#prescription-form");
 const diagnosis = document.querySelector("#diagnosis");
@@ -8,6 +8,97 @@ const result = document.querySelector("#result");
 const check = createInteractionPanel(result);
 let nextId = 1;
 let pendingCheck;
+
+const historyKey = "prescription-checker:search-history";
+let history = { diagnosis: [], medication: [] };
+try {
+  const saved = JSON.parse(sessionStorage.getItem(historyKey));
+  for (const kind of Object.keys(history)) {
+    if (Array.isArray(saved?.[kind])) {
+      history[kind] = saved[kind].filter(value => typeof value === "string").slice(0, 50);
+    }
+  }
+} catch {
+  // In-memory history still works when browser storage is disabled.
+}
+
+function rememberSearch() {
+  const entries = {
+    diagnosis: [diagnosis.value.trim()],
+    medication: medicationInputs().flatMap(ingredientLines),
+  };
+  for (const kind of Object.keys(history)) {
+    const unique = new Map();
+    for (const value of [...entries[kind], ...history[kind]]) {
+      const key = value.toLowerCase();
+      if (value && !unique.has(key)) unique.set(key, value);
+    }
+    history[kind] = Array.from(unique.values()).slice(0, 50);
+  }
+  try {
+    sessionStorage.setItem(historyKey, JSON.stringify(history));
+  } catch {
+    // Continue with in-memory history.
+  }
+}
+
+function attachSuggestions(input, kind) {
+  const list = document.createElement("div");
+  list.className = "search-suggestions";
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", `Recent ${kind} suggestions`);
+  list.hidden = true;
+  input.after(list);
+
+  function hide() {
+    list.hidden = true;
+    list.replaceChildren();
+  }
+
+  function show() {
+    hide();
+    const value = input.value;
+    const start = kind === "diagnosis" ? 0 : value.slice(0, input.selectionStart).lastIndexOf("\n") + 1;
+    const newline = kind === "diagnosis" ? -1 : value.indexOf("\n", input.selectionStart);
+    const end = newline === -1 ? value.length : newline;
+    const prefix = value.slice(start, end).trim().toLowerCase();
+    if (!prefix) return;
+    const matches = history[kind].filter(entry => {
+      const name = entry.toLowerCase();
+      return name.startsWith(prefix) && name !== prefix;
+    }).slice(0, 6);
+    for (const entry of matches) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = entry;
+      button.addEventListener("click", () => {
+        input.setRangeText(entry, start, end, "end");
+        input.focus();
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        hide();
+      });
+      list.append(button);
+    }
+    list.hidden = !matches.length;
+  }
+
+  input.addEventListener("input", show);
+  input.addEventListener("click", show);
+  input.addEventListener("blur", event => {
+    if (!list.contains(event.relatedTarget)) hide();
+  });
+  list.addEventListener("focusout", event => {
+    if (event.relatedTarget !== input && !list.contains(event.relatedTarget)) hide();
+  });
+  function dismiss(event) {
+    if (event.key !== "Escape" || list.hidden) return;
+    event.preventDefault();
+    input.focus();
+    hide();
+  }
+  input.addEventListener("keydown", dismiss);
+  list.addEventListener("keydown", dismiss);
+}
 
 function addMedication() {
   const row = document.createElement("div");
@@ -43,6 +134,7 @@ function addMedication() {
   });
   header.append(label, remove);
   row.append(header, input, error);
+  attachSuggestions(input, "medication");
   medications.append(row);
   updateLabels();
   return input;
@@ -99,6 +191,7 @@ async function checkNow(showDiagnosis = false) {
 addButton.addEventListener("click", () => addMedication().focus());
 form.addEventListener("submit", event => {
   event.preventDefault();
+  rememberSearch();
   checkNow(true);
 });
 function clearResults() {
@@ -126,6 +219,7 @@ form.addEventListener("input", event => {
   result.textContent = "Prescription changed. Updating results…";
   pendingCheck = setTimeout(checkNow, 300);
 });
+attachSuggestions(diagnosis, "diagnosis");
 addButton.disabled = false;
 form.querySelector('button[type="submit"]').disabled = false;
 
