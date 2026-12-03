@@ -1,4 +1,4 @@
-import { createInteractionPanel } from "./ddi.js?v=duplicate-text";
+import { createInteractionPanel } from "./ddi.js?v=diagnosis-review-tab";
 
 const form = document.querySelector("#prescription-form");
 const diagnosis = document.querySelector("#diagnosis");

@@ -125,6 +125,8 @@ export function createInteractionPanel(container, endpoint = "/api/interactions"
         line("p", "Drug–diagnosis interactions were not checked. The imported CSVs cover drug–drug pairs. Review the diagnosis separately.", "ddi ddi-unknown");
         if (result.source) {
           const diseaseSource = document.createElement("a");
+          diseaseSource.target = "_blank";
+          diseaseSource.rel = "noopener noreferrer";
           diseaseSource.href = "https://ddinter2.scbdd.com/server/other_interaction/";
           diseaseSource.textContent = "Open DDInter’s drug–disease interaction browser";
           container.append(diseaseSource);
