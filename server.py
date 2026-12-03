@@ -169,9 +169,12 @@ if __name__ == "__main__":
     mode.add_argument("--data", type=Path)
     mode.add_argument("--demo", action="store_true")
     mode.add_argument("--test-data", action="store_true", help="Load bundled synthetic CSVs.")
-    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=os.getenv("PORT", "8000"))
     args = parser.parse_args()
     root = Path(__file__).resolve().parent
+    if args.host == "0.0.0.0" and not (os.getenv("APP_USERNAME") and os.getenv("APP_PASSWORD")):
+        parser.exit(1, "Set APP_USERNAME and APP_PASSWORD before starting a hosted service.\n")
     try:
         username = os.getenv("APP_USERNAME") or input("Username: ").strip()
         password = os.getenv("APP_PASSWORD") or getpass("Password: ")
@@ -188,6 +191,8 @@ if __name__ == "__main__":
     except (OSError, ValueError, AttributeError) as exc:
         parser.exit(1, f"DDInter data could not be loaded: {exc}\n")
     handler = partial(Handler, directory=root / "widget")
-    print(f"Open http://127.0.0.1:{args.port}/", flush=True)
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
+    print(f"Listening on {args.host}:{args.port}", flush=True)
+    if args.host == "127.0.0.1":
+        print(f"Open http://127.0.0.1:{args.port}/", flush=True)
+    with ThreadingHTTPServer((args.host, args.port), handler) as server:
         server.serve_forever()
