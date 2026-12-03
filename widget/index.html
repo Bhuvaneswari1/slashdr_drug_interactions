@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prescription interaction check</title>
+<link rel="stylesheet" href="ddi.css">
+<style>
+body { background: #f4f7f9; color: #162d38; font: 16px system-ui, sans-serif; margin: 0; padding: 3rem 1rem; }
+main { max-width: 52rem; margin: auto; padding: clamp(1rem, 5vw, 2.5rem); background: white; border: 1px solid #d8e3e8; border-radius: 1rem; }
+h1 { margin-top: 0; }
+label { font-weight: 650; }
+textarea { box-sizing: border-box; display: block; width: 100%; margin: .6rem 0 1rem; padding: .8rem; font: inherit; border: 1px solid #69828d; border-radius: .4rem; }
+button { padding: .75rem 1.15rem; background: #164a60; color: white; font: inherit; border: 0; border-radius: .4rem; cursor: pointer; }
+.medications-header, .row-header, .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.medications-header h2 { margin: 0; }
+.medication-row { margin-block: .75rem; padding: .85rem; border: 1px solid #d8e3e8; border-radius: .6rem; background: #f8fafb; }
+.medication-row textarea { margin-bottom: 0; background: white; }
+.medication-row textarea[aria-invalid="true"] { border: 2px solid #941f2c; }
+.field-error { margin: .4rem 0 0; color: #941f2c; font-weight: 650; }
+.secondary { background: #eef5f8; color: #164a60; border: 1px solid #b2c8d2; }
+.remove { padding: .3rem .65rem; border-radius: .3rem; }
+.actions { justify-content: flex-start; margin-top: 1rem; }
+a { color: #164a60; }
+</style>
+<main>
+  <h1>Prescription interaction check</h1>
+  <form id="prescription-form">
+    <label for="diagnosis">Diagnosis</label>
+    <textarea id="diagnosis" rows="2"></textarea>
+    <div class="medications-header">
+      <h2>Prescribed medications</h2>
+      <button type="button" id="add-medication" class="secondary" disabled>Add medication</button>
+    </div>
+    <p id="hint">Add one row per product. Enter active ingredient names or DDInter IDs. For combination products, put each ingredient on its own line in the same row. Click a filled medication box to clear it and enter a replacement.</p>
+    <div id="medications"></div>
+    <div class="actions">
+      <button type="submit" disabled>Ask</button>
+    </div>
+  </form>
+  <section id="result" aria-label="Interaction results">
+    <p>Checker unavailable. Start the server and open the URL printed in the terminal.</p>
+  </section>
+</main>
+<script type="module" src="./prescription.js?v=diagnosis-form-reset"></script>
+</html>

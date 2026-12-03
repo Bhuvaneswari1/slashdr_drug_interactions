@@ -1,0 +1,6 @@
+DDInterID_A,Drug_A,DDInterID_B,Drug_B,Level
+DDInter9001,Test Alpha,DDInter9002,Test Beta,Major
+DDInter9003,Test Gamma,DDInter9004,Test Delta,Moderate
+DDInter9001,Test Alpha,DDInter9004,Test Delta,Minor
+DDInter9005,Test Echo,DDInter9001,Test Alpha,Unknown
+DDInter9006,Test Echo,DDInter9002,Test Beta,Minor

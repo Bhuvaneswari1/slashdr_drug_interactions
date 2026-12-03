@@ -1,0 +1,236 @@
+[
+  {
+    "name": "red_flag_across_full_prescription",
+    "request": {
+      "ingredients": [
+        "Test Alpha",
+        "Test Gamma",
+        "Test Beta"
+      ]
+    },
+    "expected": {
+      "httpStatus": 200,
+      "status": "checked",
+      "pairsChecked": 3,
+      "alerts": [
+        {
+          "severity": "Major",
+          "drugIds": [
+            "DDInter9001",
+            "DDInter9002"
+          ],
+          "sourceLevels": [
+            "Major",
+            "Moderate"
+          ]
+        }
+      ],
+      "unresolved": []
+    }
+  },
+  {
+    "name": "multiple_severities",
+    "request": {
+      "ingredients": [
+        "Test Delta",
+        "Test Alpha",
+        "Test Gamma",
+        "Test Beta"
+      ]
+    },
+    "expected": {
+      "httpStatus": 200,
+      "status": "checked",
+      "pairsChecked": 6,
+      "alerts": [
+        {
+          "severity": "Major",
+          "drugIds": [
+            "DDInter9001",
+            "DDInter9002"
+          ],
+          "sourceLevels": [
+            "Major",
+            "Moderate"
+          ]
+        },
+        {
+          "severity": "Moderate",
+          "drugIds": [
+            "DDInter9003",
+            "DDInter9004"
+          ],
+          "sourceLevels": [
+            "Moderate"
+          ]
+        },
+        {
+          "severity": "Minor",
+          "drugIds": [
+            "DDInter9001",
+            "DDInter9004"
+          ],
+          "sourceLevels": [
+            "Minor"
+          ]
+        }
+      ],
+      "unresolved": []
+    }
+  },
+  {
+    "name": "no_reported_match",
+    "request": {
+      "ingredients": [
+        "Test Alpha",
+        "Test Gamma"
+      ]
+    },
+    "expected": {
+      "httpStatus": 200,
+      "status": "checked",
+      "pairsChecked": 1,
+      "alerts": [],
+      "unresolved": []
+    }
+  },
+  {
+    "name": "partial_with_red_flag",
+    "request": {
+      "ingredients": [
+        "Test Alpha",
+        "Test Beta",
+        "Unmapped brand"
+      ]
+    },
+    "expected": {
+      "httpStatus": 200,
+      "status": "partial",
+      "pairsChecked": 1,
+      "alerts": [
+        {
+          "severity": "Major",
+          "drugIds": [
+            "DDInter9001",
+            "DDInter9002"
+          ],
+          "sourceLevels": [
+            "Major",
+            "Moderate"
+          ]
+        }
+      ],
+      "unresolved": [
+        {
+          "input": "Unmapped brand",
+          "reason": "unrecognized"
+        }
+      ]
+    }
+  },
+  {
+    "name": "ambiguous_name",
+    "request": {
+      "ingredients": [
+        "Test Echo",
+        "Test Alpha"
+      ]
+    },
+    "expected": {
+      "httpStatus": 200,
+      "status": "partial",
+      "pairsChecked": 0,
+      "alerts": [],
+      "unresolved": [
+        {
+          "input": "Test Echo",
+          "reason": "ambiguous"
+        }
+      ]
+    }
+  },
+  {
+    "name": "id_resolves_ambiguity",
+    "request": {
+      "ingredients": [
+        "DDInter9005",
+        "Test Alpha"
+      ]
+    },
+    "expected": {
+      "httpStatus": 200,
+      "status": "checked",
+      "pairsChecked": 1,
+      "alerts": [
+        {
+          "severity": "Unknown",
+          "drugIds": [
+            "DDInter9001",
+            "DDInter9005"
+          ],
+          "sourceLevels": [
+            "Unknown"
+          ]
+        }
+      ],
+      "unresolved": []
+    }
+  },
+  {
+    "name": "case_spacing_reverse_and_duplicate",
+    "request": {
+      "ingredients": [
+        " test beta ",
+        "DDInter9001",
+        "Test Alpha"
+      ]
+    },
+    "expected": {
+      "httpStatus": 200,
+      "status": "checked",
+      "pairsChecked": 1,
+      "alerts": [
+        {
+          "severity": "Major",
+          "drugIds": [
+            "DDInter9001",
+            "DDInter9002"
+          ],
+          "sourceLevels": [
+            "Major",
+            "Moderate"
+          ]
+        }
+      ],
+      "unresolved": []
+    }
+  },
+  {
+    "name": "single_distinct_ingredient",
+    "request": {
+      "ingredients": [
+        "Test Alpha",
+        "DDInter9001"
+      ]
+    },
+    "expected": {
+      "httpStatus": 200,
+      "status": "insufficient",
+      "pairsChecked": 0,
+      "alerts": [],
+      "unresolved": []
+    }
+  },
+  {
+    "name": "invalid_input",
+    "request": {
+      "ingredients": [
+        null
+      ]
+    },
+    "expected": {
+      "httpStatus": 400,
+      "error": "Send 1–200 ingredient names or DDInter IDs."
+    }
+  }
+]

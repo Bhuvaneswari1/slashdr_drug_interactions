@@ -1,0 +1,5 @@
+.ddi { padding: .75rem 1rem; border-inline-start: .3rem solid currentColor; border-radius: .25rem; font-weight: 650; }
+.ddi-major { background: #fce6e7; color: #941f2c; }
+.ddi-moderate { background: #fff0cd; color: #694300; }
+.ddi-minor { background: #e6f1f8; color: #174c6a; }
+.ddi-unknown { background: #eeeaf8; color: #503679; }

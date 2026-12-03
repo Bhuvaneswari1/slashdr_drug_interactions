@@ -1,0 +1,193 @@
+"""Local development server for the DDInter prescription checker."""
+import argparse
+from base64 import b64decode
+from binascii import Error as Base64Error
+import csv
+from collections import defaultdict
+from functools import partial
+from getpass import getpass
+from hashlib import sha256
+from hmac import compare_digest
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from itertools import combinations
+import json
+import os
+from pathlib import Path
+import re
+
+SOURCE = "https://ddinter2.scbdd.com/"
+CATEGORIES = "ABDHLPRV"
+COLUMNS = {"DDInterID_A", "Drug_A", "DDInterID_B", "Drug_B", "Level"}
+PRIORITY = {"Major": 0, "Moderate": 1, "Minor": 2, "Unknown": 3}
+
+
+class Checker:
+    def __init__(self, folder):
+        self.drugs = {}
+        self.names = {}
+        self.pairs = {}
+        digest = sha256()
+        for code in CATEGORIES:
+            path = folder / f"ddinter_downloads_code_{code}.csv"
+            digest.update(sha256(path.read_bytes()).digest())
+            with path.open(encoding="utf-8-sig", newline="") as file:
+                rows = csv.DictReader(file)
+                if not COLUMNS.issubset(rows.fieldnames or []):
+                    raise ValueError(f"Unexpected columns in {path.name}")
+                count = 0
+                for row in rows:
+                    ids = []
+                    for side in ("A", "B"):
+                        drug_id = row[f"DDInterID_{side}"].strip()
+                        name = row[f"Drug_{side}"].strip()
+                        if not re.fullmatch(r"DDInter[0-9]+", drug_id) or not name:
+                            raise ValueError(f"Invalid ingredient in {path.name}, line {rows.line_num}")
+                        self.drugs.setdefault(drug_id, name)
+                        self.names.setdefault(name.casefold(), set()).add(drug_id)
+                        ids.append(drug_id)
+                    level = row["Level"].strip().capitalize()
+                    level = level if level in PRIORITY else "Unknown"
+                    self.pairs.setdefault(tuple(sorted(ids)), set()).add(level)
+                    count += 1
+                if not count:
+                    raise ValueError(f"No interaction rows in {path.name}")
+        self.version = digest.hexdigest()
+
+    @classmethod
+    def demo(cls):
+        checker = cls.__new__(cls)
+        checker.drugs = {"DDInter1": "Demo ingredient A", "DDInter2": "Demo ingredient B",
+                         "DDInter3": "Demo ingredient C"}
+        checker.names = {name.casefold(): {drug_id} for drug_id, name in checker.drugs.items()}
+        checker.pairs = {("DDInter1", "DDInter2"): {"Major"}}
+        checker.version = "synthetic-demo"
+        return checker
+
+    def check(self, ingredients):
+        resolved = defaultdict(list)
+        unresolved = {}
+        for item in ingredients:
+            matches = {item} if item in self.drugs else self.names.get(item.casefold(), set())
+            if len(matches) == 1:
+                resolved[next(iter(matches))].append(item)
+            else:
+                unresolved.setdefault(item.casefold(), {"input": item, "reason": "ambiguous" if matches else "unrecognized"})
+        alerts = []
+        pair_results = []
+        entries = [(drug_id, self.drugs[drug_id]) for drug_id in sorted(resolved)]
+        entries.extend((None, item["input"]) for item in unresolved.values())
+        for (first_id, first_name), (second_id, second_name) in combinations(entries, 2):
+            pair = (first_id, second_id)
+            names = [first_name, second_name]
+            if first_id is None or second_id is None:
+                pair_results.append({"ingredients": names, "status": "unchecked"})
+                continue
+            levels = sorted(self.pairs.get(pair, ()), key=PRIORITY.get)
+            if levels:
+                pair_results.append({"ingredients": names, "status": "record", "severity": levels[0]})
+                alerts.append({
+                    "severity": levels[0],
+                    "sourceLevels": levels,
+                    "drugs": [{"id": drug_id, "name": self.drugs[drug_id]} for drug_id in pair],
+                })
+            else:
+                pair_results.append({"ingredients": names, "status": "no_record"})
+        pairs_checked = len(resolved) * (len(resolved) - 1) // 2
+        alerts.sort(key=lambda alert: PRIORITY[alert["severity"]])
+        return {
+            "status": "partial" if unresolved else "checked" if pairs_checked else "insufficient",
+            "pairsChecked": pairs_checked,
+            "pairResults": pair_results,
+            "resolvedDrugIds": sorted(resolved),
+            "duplicates": [
+                {"name": self.drugs[drug_id], "count": len(inputs), "inputs": inputs}
+                for drug_id, inputs in resolved.items() if len(inputs) > 1
+            ],
+            "alerts": alerts,
+            "unresolved": list(unresolved.values()),
+            "datasetFingerprint": self.version,
+            "source": None if self.version == "synthetic-demo" else SOURCE,
+        }
+
+
+class Handler(SimpleHTTPRequestHandler):
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
+    checker = None
+    credentials = None
+
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        scheme, _, value = self.headers.get("Authorization", "").partition(" ")
+        if scheme.lower() == "basic" and self.credentials:
+            try:
+                supplied = b64decode(value, validate=True)
+            except (ValueError, Base64Error):
+                supplied = b""
+            if compare_digest(supplied, self.credentials):
+                return True
+        self.close_connection = True
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="Prescription checker", charset="UTF-8"')
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return False
+
+    def do_POST(self):
+        if self.path != "/api/interactions":
+            self.respond(404, {"error": "Unknown endpoint."})
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 256 * 1024:
+                raise ValueError()
+            payload = json.loads(self.rfile.read(size))
+            items = payload.get("ingredients") if isinstance(payload, dict) else None
+            if not isinstance(items, list) or not 1 <= len(items) <= 200 or any(
+                not isinstance(item, str) or not 1 <= len(item.strip()) <= 200 for item in items
+            ):
+                raise ValueError()
+        except (ValueError, RecursionError):
+            self.respond(400, {"error": "Send 1–200 ingredient names or DDInter IDs."})
+            return
+        self.respond(200, self.checker.check([item.strip() for item in items]))
+
+    def respond(self, status, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--data", type=Path)
+    mode.add_argument("--demo", action="store_true")
+    mode.add_argument("--test-data", action="store_true", help="Load bundled synthetic CSVs.")
+    parser.add_argument("--port", type=int, default=8000)
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parent
+    try:
+        username = os.getenv("APP_USERNAME") or input("Username: ").strip()
+        password = os.getenv("APP_PASSWORD") or getpass("Password: ")
+    except (EOFError, KeyboardInterrupt):
+        parser.exit(1, "\nSet APP_USERNAME and APP_PASSWORD or enter credentials in a terminal.\n")
+    if not username or ":" in username or not password:
+        parser.exit(1, "Enter a nonempty username without a colon and a nonempty password.\n")
+    Handler.credentials = f"{username}:{password}".encode("utf-8")
+    data = root / "test-data" / "csv" if args.test_data else args.data
+    try:
+        Handler.checker = Checker.demo() if args.demo else Checker(data)
+        if args.test_data:
+            Handler.checker.version = "synthetic-demo"
+    except (OSError, ValueError, AttributeError) as exc:
+        parser.exit(1, f"DDInter data could not be loaded: {exc}\n")
+    handler = partial(Handler, directory=root / "widget")
+    print(f"Open http://127.0.0.1:{args.port}/", flush=True)
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
+        server.serve_forever()
