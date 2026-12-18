@@ -74,14 +74,12 @@ Each item in `data` corresponds to one input medicine in the original order.
 A pair with an alert is associated with every affected medicine. An unchecked
 pair is associated with each affected medicine too. Codes are:
 
-- 0 — no matching interaction record among checked pairs
+- 0 — no rated interaction among checked pairs (review the message for coverage gaps or unknown severity)
 - 1 — minor
 - 2 — moderate
 - 3 — major
-- 4 — incomplete coverage, unknown severity, or duplicate ingredient requiring review
 
-The overall status is the maximum of the product statuses. Code 4 indicates
-review is required and the messages retain any known interaction severity.
+The overall status is the highest rated interaction across products. The messages retain coverage gaps, unknown severity and duplicate-ingredient findings for review. On API errors, the HTTP error status and message indicate the failure.
 The link points to the source review for 2–5 resolved drugs, or to the
 DDInter home page for other counts. The CSVs cover drug–drug interactions.
 Diagnosis and allergy require separate review. The API ignores patient

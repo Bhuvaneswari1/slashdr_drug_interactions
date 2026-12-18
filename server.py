@@ -116,8 +116,8 @@ class Checker:
         }
 
 
-# Integration status codes: no record, minor, moderate, major, incomplete/unknown.
-STATUS_CODES = {"Minor": 1, "Moderate": 2, "Major": 3, "Unknown": 4}
+# Integration status codes: 0 means no rated interaction; 1–3 are rated severities.
+STATUS_CODES = {"Minor": 1, "Moderate": 2, "Major": 3}
 DOSE_SUFFIX = re.compile(
     r"\s*\d+(?:[.,]\d+)?\s*(?:mcg|µg|μg|mg|g|ml|iu|units?|%)"
     r"(?:\s*/\s*(?:\d+(?:[.,]\d+)?\s*)?(?:ml|g|dose))?\s*$", re.IGNORECASE
@@ -161,22 +161,19 @@ def check_payload(checker, payload):
         codes = []
         for pair in relevant:
             if pair["status"] == "record":
-                codes.append(STATUS_CODES[pair["severity"]])
+                if pair["severity"] in STATUS_CODES:
+                    codes.append(STATUS_CODES[pair["severity"]])
                 messages.append(f'{pair["severity"]}: {" + ".join(pair["ingredients"])}')
             elif pair["status"] == "unchecked":
-                codes.append(4)
                 messages.append(f'Unchecked: {" + ".join(pair["ingredients"])}')
         unmatched = [item for item in details["unresolved"]
                      if item["input"].casefold() in normalized_names]
         if unmatched:
-            codes.append(4)
             messages.append("Unresolved ingredients: " + ", ".join(item["input"] for item in unmatched))
         duplicates = [item["name"] for item in details["duplicates"] if item["name"] in names]
         if duplicates:
-            codes.append(4)
             messages.append("Duplicate ingredient: " + ", ".join(duplicates))
         if not relevant or details["status"] == "insufficient":
-            codes.append(4)
             messages.append("Insufficient distinct recognized ingredients for a complete check.")
         rows.append({"message": product["name"] + " — " + (
             "; ".join(messages) if messages else "No matching interaction record for checked pairs."
@@ -185,6 +182,12 @@ def check_payload(checker, payload):
     message = f'{details["pairsChecked"]} of {len(details["pairResults"])} distinct ingredient pairs checked'
     if unchecked or details["unresolved"]:
         message += "; incomplete coverage, manual review required"
+    if any(alert["severity"] == "Unknown" for alert in details["alerts"]):
+        message += "; records with unknown severity require review"
+    if details["duplicates"]:
+        message += "; duplicate ingredients require review"
+    if details["status"] == "insufficient":
+        message += "; insufficient distinct recognized ingredients"
     message += ". Diagnosis and allergies require separate review."
     if not details["source"]:
         message += " Fictional demo dataset."
@@ -297,15 +300,15 @@ class Handler(SimpleHTTPRequestHandler):
                         raise ValueError("Send an appointment_id.")
                     prescription = fetch_appointment(payload.get("appointment_id"))
                 except ValueError as exc:
-                    self.respond(400, {"status": 4, "message": str(exc), "link": "", "data": []})
+                    self.respond(400, {"status": 0, "message": str(exc), "link": "", "data": []})
                     return
                 except ClinicUnavailable as exc:
-                    self.respond(502, {"status": 4, "message": str(exc), "link": "", "data": []})
+                    self.respond(502, {"status": 0, "message": str(exc), "link": "", "data": []})
                     return
                 try:
                     result = check_payload(self.checker, prescription)
                 except ValueError:
-                    self.respond(502, {"status": 4, "message": "The clinic prescription has missing or invalid medicine details.", "link": "", "data": []})
+                    self.respond(502, {"status": 0, "message": "The clinic prescription has missing or invalid medicine details.", "link": "", "data": []})
                     return
                 result["knownDiagnosis"] = prescription["known_diagnosis"]
                 self.respond(200, result if self.path.endswith("?details=1") else result["response"])
@@ -314,7 +317,7 @@ class Handler(SimpleHTTPRequestHandler):
                 try:
                     result = check_payload(self.checker, payload)
                 except ValueError as exc:
-                    self.respond(400, {"status": 4, "message": str(exc), "link": "", "data": []})
+                    self.respond(400, {"status": 0, "message": str(exc), "link": "", "data": []})
                     return
                 self.respond(200, result if self.path.endswith("?details=1") else result["response"])
                 return
