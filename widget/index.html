@@ -24,9 +24,20 @@ button { padding: .75rem 1.15rem; background: #164a60; color: white; font: inher
 .remove { padding: .3rem .65rem; border-radius: .3rem; }
 .actions { justify-content: flex-start; margin-top: 1rem; }
 a { color: #164a60; }
+#payload-panel { margin-bottom: 1.5rem; }
+#payload-panel summary { cursor: pointer; font-weight: 650; }
+#payload-panel label { display: block; margin-top: .8rem; }
+.api-payload { white-space: pre-wrap; overflow-wrap: anywhere; padding: .85rem; background: #f4f7f9; border: 1px solid #d8e3e8; border-radius: .4rem; }
 </style>
 <main>
   <h1>Prescription interaction check</h1>
+  <details id="payload-panel">
+    <summary>Check prescription JSON</summary>
+    <label for="payload">Prescription payload</label>
+    <textarea id="payload" rows="8" autocomplete="off" spellcheck="false"></textarea>
+    <button type="button" id="check-payload">Check JSON</button>
+    <p id="payload-error" class="field-error" role="alert" hidden></p>
+  </details>
   <form id="prescription-form">
     <label for="diagnosis">Diagnosis</label>
     <textarea id="diagnosis" rows="2"></textarea>
@@ -44,5 +55,5 @@ a { color: #164a60; }
     <p>Checker unavailable. Start the server and open the URL printed in the terminal.</p>
   </section>
 </main>
-<script type="module" src="./prescription.js?v=search-history"></script>
+<script type="module" src="./prescription.js?v=prescription-api"></script>
 </html>

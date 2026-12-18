@@ -1,4 +1,4 @@
-import { createInteractionPanel } from "./ddi.js?v=search-history";
+import { createInteractionPanel } from "./ddi.js?v=prescription-api";
 
 const form = document.querySelector("#prescription-form");
 const diagnosis = document.querySelector("#diagnosis");
@@ -218,6 +218,29 @@ form.addEventListener("input", event => {
   showDuplicateErrors();
   result.textContent = "Prescription changed. Updating results…";
   pendingCheck = setTimeout(checkNow, 300);
+});
+document.querySelector("#check-payload").addEventListener("click", () => {
+  const error = document.querySelector("#payload-error");
+  error.hidden = true;
+  clearResults();
+  let payload;
+  try {
+    payload = JSON.parse(document.querySelector("#payload").value);
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new Error("Expected a JSON object.");
+    }
+  } catch {
+    error.textContent = "Enter a valid prescription JSON object.";
+    error.hidden = false;
+    return;
+  }
+  // Send only the fields needed for the interaction lookup.
+  const medicines = Array.isArray(payload.medicines)
+    ? payload.medicines.map(item => item && ({ name: item.name, generic: item.generic }))
+    : payload.medicines;
+  const conditions = [payload.current_diagnosis, payload.known_diagnosis, payload.provisional_diagnosis]
+    .filter(value => typeof value === "string" && value.trim()).join("\n");
+  check([], conditions, { medicines });
 });
 attachSuggestions(diagnosis, "diagnosis");
 addButton.disabled = false;

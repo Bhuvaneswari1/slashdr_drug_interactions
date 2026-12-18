@@ -58,3 +58,38 @@ const result = await checkPrescription(activeIngredientNamesOrDDInterIds);
 The default endpoint is `POST /api/interactions`. Send JSON with an `ingredients` array containing 1–200 active ingredient names or DDInter IDs. Name lookup ignores case and surrounding spaces. Use IDs to disambiguate. The result includes the number of pairs checked, alerts, unresolved entries, source URL, and a SHA-256 dataset fingerprint. A conflicting severity is displayed at the highest recorded level and the panel shows the other recorded levels.
 
 At signing, await the result for the latest draft. Surface `partial` and `unavailable` to the prescriber for manual review. If the response has `insufficient` status, fewer than two distinct recognized ingredients were available to compare. A zero-alert response means the imported dataset contains no reported interaction for the checked pairs. The check covers ingredients supplied by the app, so include reconciled active medications when the signing workflow should cover existing therapy as well.
+
+
+## Clinic prescription JSON API
+
+POST a clinic prescription object to `/api/prescription` using the existing
+HTTP Basic authentication and `Content-Type: application/json`. Only the
+`medicines` array, with each product's `name` and `generic`, is required for
+the lookup. The generic field can contain multiple ingredients separated by
+a plus sign or newline, and common trailing dosage units are removed. The
+server checks all distinct ingredient pairs, including ingredients in one product.
+
+The response has exactly `status`, `message`, `link`, and `data`.
+Each item in `data` corresponds to one input medicine in the original order.
+A pair with an alert is associated with every affected medicine. An unchecked
+pair is associated with each affected medicine too. Codes are:
+
+- 0 — no matching interaction record among checked pairs
+- 1 — minor
+- 2 — moderate
+- 3 — major
+- 4 — incomplete coverage, unknown severity, or duplicate ingredient requiring review
+
+The overall status is the maximum of the product statuses. Code 4 indicates
+review is required and the messages retain any known interaction severity.
+The link points to the source review for 2–5 resolved drugs, or to the
+DDInter home page for other counts. The CSVs cover drug–drug interactions.
+Diagnosis and allergy require separate review. The API ignores patient
+identifiers and does not store the input payload.
+
+In the web app, expand **Check prescription JSON**, paste an example payload,
+and click **Check JSON**. The UI displays the detailed pair report and the
+response JSON. The browser sends only the product names and generic fields;
+it uses the optional diagnoses locally for manual review. API clients can
+also call `/api/prescription?details=1` to receive both the response and
+the full pair audit in a JSON object.

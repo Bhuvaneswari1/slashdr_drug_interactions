@@ -63,11 +63,14 @@ class Checker:
         checker.version = "synthetic-demo"
         return checker
 
+    def resolve(self, ingredient):
+        return {ingredient} if ingredient in self.drugs else self.names.get(ingredient.casefold(), set())
+
     def check(self, ingredients):
         resolved = defaultdict(list)
         unresolved = {}
         for item in ingredients:
-            matches = {item} if item in self.drugs else self.names.get(item.casefold(), set())
+            matches = self.resolve(item)
             if len(matches) == 1:
                 resolved[next(iter(matches))].append(item)
             else:
@@ -110,6 +113,89 @@ class Checker:
         }
 
 
+# Integration status codes: no record, minor, moderate, major, incomplete/unknown.
+STATUS_CODES = {"Minor": 1, "Moderate": 2, "Major": 3, "Unknown": 4}
+DOSE_SUFFIX = re.compile(
+    r"\s*\d+(?:[.,]\d+)?\s*(?:mcg|µg|μg|mg|g|ml|iu|units?|%)"
+    r"(?:\s*/\s*(?:\d+(?:[.,]\d+)?\s*)?(?:ml|g|dose))?\s*$", re.IGNORECASE
+)
+
+
+def check_payload(checker, payload):
+    medicines = payload.get("medicines") if isinstance(payload, dict) else None
+    if not isinstance(medicines, list) or not 1 <= len(medicines) <= 200:
+        raise ValueError("Send a medicines array containing 1–200 products.")
+    products = []
+    for medicine in medicines:
+        if not isinstance(medicine, dict):
+            raise ValueError("Each medicine must be an object.")
+        name = medicine.get("name")
+        generic = medicine.get("generic")
+        if not isinstance(name, str) or not name.strip() or len(name) > 200:
+            raise ValueError("Each medicine requires a name (up to 200 characters).")
+        if not isinstance(generic, str) or not generic.strip():
+            raise ValueError("Each medicine requires its generic active ingredients.")
+        ingredients = [DOSE_SUFFIX.sub("", part.strip()).strip()
+                       for part in re.split(r"[+\n]", generic)]
+        if any(not 1 <= len(item) <= 200 for item in ingredients):
+            raise ValueError("Each generic ingredient must contain 1–200 characters.")
+        products.append({"name": name.strip(), "ingredients": ingredients})
+    ingredients = [item for product in products for item in product["ingredients"]]
+    if len(ingredients) > 200:
+        raise ValueError("Send at most 200 total active ingredient entries.")
+    details = checker.check(ingredients)
+    # Use the same canonical names as the pair report when assigning results to product rows.
+    rows = []
+    for product in products:
+        names = set()
+        for ingredient in product["ingredients"]:
+            matches = checker.resolve(ingredient)
+            names.add(checker.drugs[next(iter(matches))] if len(matches) == 1 else ingredient)
+        normalized_names = {name.casefold() for name in names}
+        relevant = [pair for pair in details["pairResults"]
+                    if normalized_names.intersection(name.casefold() for name in pair["ingredients"])]
+        messages = []
+        codes = []
+        for pair in relevant:
+            if pair["status"] == "record":
+                codes.append(STATUS_CODES[pair["severity"]])
+                messages.append(f'{pair["severity"]}: {" + ".join(pair["ingredients"])}')
+            elif pair["status"] == "unchecked":
+                codes.append(4)
+                messages.append(f'Unchecked: {" + ".join(pair["ingredients"])}')
+        unmatched = [item for item in details["unresolved"]
+                     if item["input"].casefold() in normalized_names]
+        if unmatched:
+            codes.append(4)
+            messages.append("Unresolved ingredients: " + ", ".join(item["input"] for item in unmatched))
+        duplicates = [item["name"] for item in details["duplicates"] if item["name"] in names]
+        if duplicates:
+            codes.append(4)
+            messages.append("Duplicate ingredient: " + ", ".join(duplicates))
+        if not relevant or details["status"] == "insufficient":
+            codes.append(4)
+            messages.append("Insufficient distinct recognized ingredients for a complete check.")
+        rows.append({"message": product["name"] + " — " + (
+            "; ".join(messages) if messages else "No matching interaction record for checked pairs."
+        ), "status": max(codes, default=0)})
+    unchecked = len(details["pairResults"]) - details["pairsChecked"]
+    message = f'{details["pairsChecked"]} of {len(details["pairResults"])} distinct ingredient pairs checked'
+    if unchecked or details["unresolved"]:
+        message += "; incomplete coverage, manual review required"
+    message += ". Diagnosis and allergies require separate review."
+    if not details["source"]:
+        message += " Fictional demo dataset."
+    ids = details["resolvedDrugIds"]
+    link = ""
+    if details["source"]:
+        link = SOURCE
+        if 2 <= len(ids) <= 5:
+            link += "checker/result/" + "-".join(ids) + "/"
+    response = {"status": max(row["status"] for row in rows), "message": message,
+                "link": link, "data": rows}
+    return {"response": response, "details": details}
+
+
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
     checker = None
@@ -135,7 +221,7 @@ class Handler(SimpleHTTPRequestHandler):
         return False
 
     def do_POST(self):
-        if self.path != "/api/interactions":
+        if self.path not in ("/api/interactions", "/api/prescription", "/api/prescription?details=1"):
             self.respond(404, {"error": "Unknown endpoint."})
             return
         try:
@@ -143,6 +229,14 @@ class Handler(SimpleHTTPRequestHandler):
             if not 0 < size <= 256 * 1024:
                 raise ValueError()
             payload = json.loads(self.rfile.read(size))
+            if self.path.startswith("/api/prescription"):
+                try:
+                    result = check_payload(self.checker, payload)
+                except ValueError as exc:
+                    self.respond(400, {"status": 4, "message": str(exc), "link": "", "data": []})
+                    return
+                self.respond(200, result if self.path.endswith("?details=1") else result["response"])
+                return
             items = payload.get("ingredients") if isinstance(payload, dict) else None
             if not isinstance(items, list) or not 1 <= len(items) <= 200 or any(
                 not isinstance(item, str) or not 1 <= len(item.strip()) <= 200 for item in items

@@ -9,29 +9,35 @@ export function createInteractionPanel(container, endpoint = "/api/interactions"
     container.append(element);
   }
 
-  async function checkPrescription(ingredients, diagnosis = "") {
+  async function checkPrescription(ingredients, diagnosis = "", prescription = null) {
     currentRequest?.abort();
     const request = new AbortController();
     currentRequest = request;
     container.replaceChildren();
-    if (!ingredients.length) {
+    if (!prescription && !ingredients.length) {
       line("p", "Add medications to check the prescription.");
       return { status: "insufficient" };
     }
-    if (ingredients.length > 200 || ingredients.some(value => value.trim().length > 200)) {
+    if (!prescription && (ingredients.length > 200 || ingredients.some(value => value.trim().length > 200))) {
       line("p", "Enter up to 200 ingredient entries, with up to 200 characters per entry.", "ddi ddi-unknown");
       return { status: "invalid" };
     }
     line("p", "Checking prescription…");
     try {
-      const response = await fetch(endpoint, {
+      const response = await fetch(prescription ? "/api/prescription?details=1" : endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ingredients }),
+        body: JSON.stringify(prescription || { ingredients }),
         signal: request.signal,
       });
-      if (!response.ok) throw new Error("Interaction check failed");
-      const result = await response.json();
+      const body = await response.json();
+      if (request !== currentRequest) return { status: "superseded" };
+      if (!response.ok) {
+        container.replaceChildren();
+        line("p", body.message || body.error || "Interaction check failed.", "ddi ddi-unknown");
+        return { status: "invalid" };
+      }
+      const result = prescription ? body.details : body;
       if (request !== currentRequest) return { status: "superseded" };
       container.replaceChildren();
       if (!result.source) {
@@ -131,6 +137,10 @@ export function createInteractionPanel(container, endpoint = "/api/interactions"
           diseaseSource.textContent = "Open DDInter’s drug–disease interaction browser";
           container.append(diseaseSource);
         }
+      }
+      if (prescription) {
+        line("h2", "Prescription API response");
+        line("pre", JSON.stringify(body.response, null, 2), "api-payload");
       }
       return result;
     } catch {
