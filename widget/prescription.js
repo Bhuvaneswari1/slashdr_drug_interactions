@@ -1,4 +1,4 @@
-import { createInteractionPanel } from "./ddi.js?v=appointment-feedback";
+import { createInteractionPanel } from "./ddi.js?v=appointment-reset";
 
 const form = document.querySelector("#prescription-form");
 const diagnosis = document.querySelector("#diagnosis");
@@ -209,15 +209,18 @@ function clearResults() {
   result.replaceChildren();
 }
 
-diagnosis.addEventListener("click", () => {
+function resetPrescription() {
   clearResults();
   diagnosis.value = "";
+  diagnosis.dispatchEvent(new Event("input", { bubbles: true }));
   importedAppointment = false;
   medications.replaceChildren();
   nextId = 1;
   addMedication();
   addMedication();
-});
+}
+
+diagnosis.addEventListener("click", resetPrescription);
 form.addEventListener("input", event => {
   if (event.target === diagnosis) {
     clearResults();
@@ -234,16 +237,19 @@ form.addEventListener("input", event => {
   result.textContent = "Prescription changed. Updating results…";
   pendingCheck = setTimeout(checkNow, 300);
 });
-document.querySelector("#appointment-id").addEventListener("input", clearResults);
+const appointmentInput = document.querySelector("#appointment-id");
+appointmentInput.addEventListener("click", () => {
+  appointmentInput.value = "";
+  document.querySelector("#payload").value = "";
+  document.querySelector("#payload-error").hidden = true;
+  document.querySelector("#payload-panel").open = false;
+  resetPrescription();
+});
+appointmentInput.addEventListener("input", clearResults);
 document.querySelector("#appointment-form").addEventListener("submit", async event => {
   event.preventDefault();
-  clearResults();
-  diagnosis.value = "";
-  medications.replaceChildren();
-  nextId = 1;
-  addMedication();
-  addMedication();
-  const appointmentId = document.querySelector("#appointment-id").value.trim();
+  resetPrescription();
+  const appointmentId = appointmentInput.value.trim();
   document.querySelector("#payload-error").hidden = true;
   document.querySelector("#payload-panel").open = false;
   appointmentStatus.className = "";
