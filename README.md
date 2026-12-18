@@ -115,3 +115,27 @@ Programmatic callers can POST the appointment ID to `/api/appointment` using
 the assistant's existing HTTP Basic authentication. The response is the same
 four-field status envelope documented above. Add `?details=1` to retrieve
 the normalized products, known diagnosis, and pair-by-pair report too.
+
+
+
+## Appointment check logs
+
+For each authenticated appointment lookup whose JSON body is parsed, the
+server emits a structured JSON log line to stdout. Search Render's service
+Logs for `"event":"appointment_check"` to view checks or
+`"appointment_id":"1327775"` to find one appointment. The event includes
+the timestamp, duration, outcome, HTTP status, overall severity status,
+medication and pair counts, unresolved and duplicate counts, and the DDInter
+dataset fingerprint for successful checks. The server logs only aggregate
+check metadata and the appointment ID, without recording the diagnosis,
+medicine names, patient demographics or API credentials.
+
+Select the relevant time range in the Render log explorer. Repeated checks
+produce separate entries. Count distinct appointment IDs in completed
+events to measure unique appointment usage within available log retention.
+Logs generated before this change contain no appointment ID.
+
+or Drug interaction use:
+https://slashdr-drug-interactions.onrender.com/
+App_Username: review-slashdr
+App_password: review-slashdr-password

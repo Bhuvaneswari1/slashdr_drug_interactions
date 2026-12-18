@@ -3,7 +3,8 @@ import argparse
 from base64 import b64decode
 from binascii import Error as Base64Error
 import csv
-from collections import defaultdict
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
 from functools import partial
 from getpass import getpass
 from hashlib import sha256
@@ -14,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import re
+from time import monotonic
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -261,6 +263,38 @@ def fetch_appointment(appointment_id):
     return {"medicines": payload["medicines"], "known_diagnosis": known}
 
 
+def log_appointment_check(appointment_id, started, http_status, outcome, result=None):
+    # Keep identifiers and aggregate outcomes only; never log prescriptions or credentials.
+    valid_id = str(appointment_id) if isinstance(appointment_id, (int, str)) else ""
+    valid_id = valid_id.strip()
+    entry = {
+        "event": "appointment_check",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "level": "info" if http_status == 200 else "warning",
+        "appointment_id": valid_id if re.fullmatch(r"[0-9]{1,20}", valid_id) else None,
+        "http_status": http_status,
+        "outcome": outcome,
+        "duration_ms": round((monotonic() - started) * 1000),
+    }
+    if result is not None:
+        details = result["details"]
+        counts = Counter(alert["severity"] for alert in details["alerts"])
+        entry.update({
+            "status": result["response"]["status"],
+            "medicines": len(result["products"]),
+            "pairs_checked": details["pairsChecked"],
+            "pairs_unchecked": len(details["pairResults"]) - details["pairsChecked"],
+            "major": counts["Major"],
+            "moderate": counts["Moderate"],
+            "minor": counts["Minor"],
+            "unknown": counts["Unknown"],
+            "unresolved": len(details["unresolved"]),
+            "duplicates": len(details["duplicates"]),
+            "dataset_fingerprint": details["datasetFingerprint"],
+        })
+    print(json.dumps(entry, separators=(",", ":")), flush=True)
+
+
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
     checker = None
@@ -295,22 +329,28 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ValueError()
             payload = json.loads(self.rfile.read(size))
             if self.path.startswith("/api/appointment"):
+                started = monotonic()
+                appointment_id = payload.get("appointment_id") if isinstance(payload, dict) else None
                 try:
                     if not isinstance(payload, dict):
                         raise ValueError("Send an appointment_id.")
-                    prescription = fetch_appointment(payload.get("appointment_id"))
+                    prescription = fetch_appointment(appointment_id)
                 except ValueError as exc:
+                    log_appointment_check(appointment_id, started, 400, "invalid_appointment_id")
                     self.respond(400, {"status": 0, "message": str(exc), "link": "", "data": []})
                     return
                 except ClinicUnavailable as exc:
+                    log_appointment_check(appointment_id, started, 502, "clinic_lookup_failed")
                     self.respond(502, {"status": 0, "message": str(exc), "link": "", "data": []})
                     return
                 try:
                     result = check_payload(self.checker, prescription)
                 except ValueError:
+                    log_appointment_check(appointment_id, started, 502, "invalid_clinic_prescription")
                     self.respond(502, {"status": 0, "message": "The clinic prescription has missing or invalid medicine details.", "link": "", "data": []})
                     return
                 result["knownDiagnosis"] = prescription["known_diagnosis"]
+                log_appointment_check(appointment_id, started, 200, "completed", result)
                 self.respond(200, result if self.path.endswith("?details=1") else result["response"])
                 return
             if self.path.startswith("/api/prescription"):
