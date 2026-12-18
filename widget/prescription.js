@@ -1,10 +1,11 @@
-import { createInteractionPanel } from "./ddi.js?v=appointment-lookup";
+import { createInteractionPanel } from "./ddi.js?v=appointment-feedback";
 
 const form = document.querySelector("#prescription-form");
 const diagnosis = document.querySelector("#diagnosis");
 const medications = document.querySelector("#medications");
 const addButton = document.querySelector("#add-medication");
 const result = document.querySelector("#result");
+const appointmentStatus = document.querySelector("#appointment-status");
 const check = createInteractionPanel(result);
 let nextId = 1;
 let pendingCheck;
@@ -188,6 +189,7 @@ function showDuplicateErrors(duplicates = []) {
 }
 
 async function checkNow(showDiagnosis = false) {
+  appointmentStatus.hidden = true;
   clearTimeout(pendingCheck);
   const ingredients = medicationInputs().flatMap(ingredientLines);
   const outcome = await check(ingredients, showDiagnosis ? diagnosis.value.trim() : "");
@@ -201,6 +203,7 @@ form.addEventListener("submit", event => {
   checkNow(true);
 });
 function clearResults() {
+  appointmentStatus.hidden = true;
   clearTimeout(pendingCheck);
   check.invalidate();
   result.replaceChildren();
@@ -241,8 +244,18 @@ document.querySelector("#appointment-form").addEventListener("submit", async eve
   addMedication();
   addMedication();
   const appointmentId = document.querySelector("#appointment-id").value.trim();
+  document.querySelector("#payload-error").hidden = true;
+  document.querySelector("#payload-panel").open = false;
+  appointmentStatus.className = "";
+  appointmentStatus.textContent = "Fetching prescription…";
+  appointmentStatus.hidden = false;
   const outcome = await check([], "", { appointment_id: appointmentId });
-  if (!outcome.clinicPrescription) return;
+  if (outcome.status === "superseded") return;
+  if (!outcome.clinicPrescription) {
+    appointmentStatus.className = "field-error";
+    appointmentStatus.textContent = outcome.message || "Could not load the appointment.";
+    return;
+  }
   const { knownDiagnosis, products } = outcome.clinicPrescription;
   importedAppointment = true;
   diagnosis.value = knownDiagnosis;
@@ -252,6 +265,7 @@ document.querySelector("#appointment-form").addEventListener("submit", async eve
     addMedication(product.ingredients.join("\n"), product.name);
   }
   showDuplicateErrors(outcome.duplicates);
+  appointmentStatus.textContent = `Loaded ${products.length} prescribed medicines.`;
 });
 
 document.querySelector("#check-payload").addEventListener("click", () => {

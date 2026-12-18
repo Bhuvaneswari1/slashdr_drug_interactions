@@ -36,13 +36,15 @@ a { color: #164a60; }
   <h1>Prescription interaction check</h1>
   <form id="appointment-form">
     <label for="appointment-id">Appointment ID</label>
+    <p>Enter an appointment ID and use Fetch &amp; check to load the prescription automatically.</p>
     <div class="appointment-controls">
       <input id="appointment-id" inputmode="numeric" pattern="[0-9]{1,20}" autocomplete="off" required>
       <button type="submit">Fetch &amp; check</button>
     </div>
+    <p id="appointment-status" role="status" aria-live="polite" hidden></p>
   </form>
   <details id="payload-panel">
-    <summary>Check prescription JSON</summary>
+    <summary>Manual JSON input (optional)</summary>
     <label for="payload">Prescription payload</label>
     <textarea id="payload" rows="8" autocomplete="off" spellcheck="false"></textarea>
     <button type="button" id="check-payload">Check JSON</button>
@@ -65,5 +67,5 @@ a { color: #164a60; }
     <p>Checker unavailable. Start the server and open the URL printed in the terminal.</p>
   </section>
 </main>
-<script type="module" src="./prescription.js?v=appointment-lookup"></script>
+<script type="module" src="./prescription.js?v=appointment-feedback"></script>
 </html>

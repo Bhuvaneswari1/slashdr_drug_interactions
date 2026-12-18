@@ -35,8 +35,9 @@ export function createInteractionPanel(container, endpoint = "/api/interactions"
       if (request !== currentRequest) return { status: "superseded" };
       if (!response.ok) {
         container.replaceChildren();
-        line("p", body.message || body.error || "Interaction check failed.", "ddi ddi-unknown");
-        return { status: "invalid" };
+        const message = body.message || body.error || "Interaction check failed.";
+        line("p", message, "ddi ddi-unknown");
+        return { status: "invalid", message };
       }
       const result = prescription ? body.details : body;
       if (request !== currentRequest) return { status: "superseded" };
@@ -147,8 +148,10 @@ export function createInteractionPanel(container, endpoint = "/api/interactions"
     } catch {
       if (request !== currentRequest) return { status: "superseded" };
       container.replaceChildren();
-      line("p", "Interaction check unavailable. Review the prescription manually.", "ddi ddi-unknown");
-      return { status: "unavailable" };
+      const message = appointment ? "Appointment lookup unavailable. Check that the latest server is running."
+        : "Interaction check unavailable. Review the prescription manually.";
+      line("p", message, "ddi ddi-unknown");
+      return { status: "unavailable", message };
     }
   }
 

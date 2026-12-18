@@ -14,7 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 SOURCE = "https://ddinter2.scbdd.com/"
@@ -217,7 +217,7 @@ def fetch_appointment(appointment_id):
     token = os.getenv("CLINIC_API_TOKEN")
     authorization = os.getenv("CLINIC_API_AUTHORIZATION")
     if not token or not authorization:
-        raise ClinicUnavailable("Clinic API credentials are missing from the server configuration.")
+        raise ClinicUnavailable("Set CLINIC_API_TOKEN and CLINIC_API_AUTHORIZATION in the server environment, then restart the service.")
     request = Request(
         CLINIC_URL,
         data=json.dumps({"appointment_id": appointment_id}).encode("utf-8"),
@@ -230,8 +230,18 @@ def fetch_appointment(appointment_id):
         if len(body) > 1024 * 1024:
             raise ClinicUnavailable("Clinic prescription response exceeded the supported size.")
         payload = json.loads(body)
-    except (OSError, URLError, ValueError) as exc:
-        raise ClinicUnavailable("Clinic prescription lookup failed. Check the appointment ID, API credentials and service availability.") from exc
+    except HTTPError as exc:
+        if exc.code in (401, 403):
+            message = f"Clinic API rejected authentication (HTTP {exc.code}). Check both clinic API header values."
+        elif 300 <= exc.code < 400:
+            message = f"Clinic API returned a redirect (HTTP {exc.code}). Check the configured clinic endpoint."
+        else:
+            message = f"Clinic API returned HTTP {exc.code}. Check the appointment ID and service availability."
+        raise ClinicUnavailable(message) from exc
+    except (OSError, URLError) as exc:
+        raise ClinicUnavailable("Unable to connect to the clinic API. Check network access and service availability.") from exc
+    except ValueError as exc:
+        raise ClinicUnavailable("Clinic API returned an invalid JSON response.") from exc
 
     if isinstance(payload, dict) and "medicines" not in payload:
         payload = payload.get("data")
