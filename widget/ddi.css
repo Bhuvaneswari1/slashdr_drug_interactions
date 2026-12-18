@@ -3,3 +3,5 @@
 .ddi-moderate { background: #fff0cd; color: #694300; }
 .ddi-minor { background: #e6f1f8; color: #174c6a; }
 .ddi-unknown { background: #eeeaf8; color: #503679; }
+
+.ddi-coverage { color: #503679; font-size: .9rem; }

@@ -1,4 +1,4 @@
-import { createInteractionPanel } from "./ddi.js?v=appointment-reset";
+import { createInteractionPanel } from "./ddi.js?v=coverage-note";
 
 const form = document.querySelector("#prescription-form");
 const diagnosis = document.querySelector("#diagnosis");

@@ -85,7 +85,7 @@ export function createInteractionPanel(container, endpoint = "/api/interactions"
       }
       if (result.unresolved.length) {
         const names = result.unresolved.map(item => `${item.input} (${item.reason})`).join(", ");
-        line("p", `Incomplete check. Confirm active ingredients for ${names}.`, "ddi ddi-unknown");
+        line("p", `DDInter reference coverage: ${names}.`, "ddi-coverage");
       }
       if (!result.pairsChecked) {
         line("p", "0 ingredient pairs checked. At least two distinct recognized ingredients are required.");
@@ -97,16 +97,14 @@ export function createInteractionPanel(container, endpoint = "/api/interactions"
         const unchecked = pairs.length - result.pairsChecked;
         const audit = document.createElement("details");
         const summary = document.createElement("summary");
-        summary.textContent = `All ${pairs.length} submitted pairs · ${result.pairsChecked} checked · ${unchecked} unchecked`;
+        summary.textContent = `Prescription pairs · ${result.pairsChecked} checked · ${unchecked} unavailable`;
         audit.append(summary);
         audit.addEventListener("toggle", () => {
-          if (!audit.open || audit.children.length > 1) return;
+          if (!audit.open || audit.children.length > 1 || !result.pairsChecked) return;
           const list = document.createElement("ul");
-          for (const pair of pairs) {
+          for (const pair of pairs.filter(pair => pair.status !== "unchecked")) {
             const entry = document.createElement("li");
-            const status = pair.status === "record" ? pair.severity
-              : pair.status === "no_record" ? "No dataset record"
-                : "Unchecked (ingredient unresolved)";
+            const status = pair.status === "record" ? pair.severity : "No dataset record";
             entry.textContent = `${pair.ingredients.join(" + ")} · ${status}`;
             list.append(entry);
           }

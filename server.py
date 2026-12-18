@@ -166,24 +166,32 @@ def check_payload(checker, payload):
                 if pair["severity"] in STATUS_CODES:
                     codes.append(STATUS_CODES[pair["severity"]])
                 messages.append(f'{pair["severity"]}: {" + ".join(pair["ingredients"])}')
-            elif pair["status"] == "unchecked":
-                messages.append(f'Unchecked: {" + ".join(pair["ingredients"])}')
         unmatched = [item for item in details["unresolved"]
                      if item["input"].casefold() in normalized_names]
         if unmatched:
-            messages.append("Unresolved ingredients: " + ", ".join(item["input"] for item in unmatched))
+            messages.append("DDInter reference coverage: " + ", ".join(f'{item["input"]} ({item["reason"]})' for item in unmatched))
         duplicates = [item["name"] for item in details["duplicates"] if item["name"] in names]
         if duplicates:
             messages.append("Duplicate ingredient: " + ", ".join(duplicates))
         if not relevant or details["status"] == "insufficient":
             messages.append("Insufficient distinct recognized ingredients for a complete check.")
-        rows.append({"message": product["name"] + " — " + (
-            "; ".join(messages) if messages else "No matching interaction record for checked pairs."
-        ), "status": max(codes, default=0)})
+        checked = sum(pair["status"] != "unchecked" for pair in relevant)
+        no_record = sum(pair["status"] == "no_record" for pair in relevant)
+        summary = (
+            f'{product["name"]} — Components: {", ".join(product["ingredients"])}; '
+            f'{checked} of {len(relevant)} associated pairs checked'
+        )
+        if no_record:
+            summary += f"; {no_record} checked pairs had no matching dataset record"
+        if messages:
+            summary += "; " + "; ".join(messages)
+        rows.append({"message": summary, "status": max(codes, default=0)})
     unchecked = len(details["pairResults"]) - details["pairsChecked"]
     message = f'{details["pairsChecked"]} of {len(details["pairResults"])} distinct ingredient pairs checked'
     if unchecked or details["unresolved"]:
-        message += "; incomplete coverage, manual review required"
+        missing = ", ".join(f'{item["input"]} ({item["reason"]})' for item in details["unresolved"])
+        if missing:
+            message += f"; DDInter reference coverage: {missing} requires review"
     if any(alert["severity"] == "Unknown" for alert in details["alerts"]):
         message += "; records with unknown severity require review"
     if details["duplicates"]:
