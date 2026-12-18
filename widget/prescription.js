@@ -1,4 +1,4 @@
-import { createInteractionPanel } from "./ddi.js?v=prescription-api";
+import { createInteractionPanel } from "./ddi.js?v=appointment-lookup";
 
 const form = document.querySelector("#prescription-form");
 const diagnosis = document.querySelector("#diagnosis");
@@ -8,6 +8,7 @@ const result = document.querySelector("#result");
 const check = createInteractionPanel(result);
 let nextId = 1;
 let pendingCheck;
+let importedAppointment = false;
 
 const historyKey = "prescription-checker:search-history";
 let history = { diagnosis: [], medication: [] };
@@ -100,14 +101,16 @@ function attachSuggestions(input, kind) {
   list.addEventListener("keydown", dismiss);
 }
 
-function addMedication() {
+function addMedication(value = "", productName = "") {
   const row = document.createElement("div");
   row.className = "medication-row";
+  row.dataset.productName = productName;
   const header = document.createElement("div");
   header.className = "row-header";
   const input = document.createElement("textarea");
   input.id = `medication-${nextId++}`;
   input.rows = 2;
+  input.value = value;
   const error = document.createElement("p");
   error.id = `${input.id}-error`;
   error.className = "field-error";
@@ -117,6 +120,8 @@ function addMedication() {
   input.addEventListener("click", () => {
     if (!input.value) return;
     input.value = "";
+    row.dataset.productName = "";
+    updateLabels();
     showDuplicateErrors();
     checkNow();
   });
@@ -143,7 +148,8 @@ function addMedication() {
 function updateLabels() {
   Array.from(medications.children).forEach((row, index) => {
     const name = `Medication ${index + 1}`;
-    row.querySelector("label").textContent = name;
+    const productName = row.dataset.productName;
+    row.querySelector("label").textContent = productName ? `${name} · ${productName}` : name;
     row.querySelector("button").setAttribute("aria-label", `Remove ${name.toLowerCase()}`);
   });
 }
@@ -191,7 +197,7 @@ async function checkNow(showDiagnosis = false) {
 addButton.addEventListener("click", () => addMedication().focus());
 form.addEventListener("submit", event => {
   event.preventDefault();
-  rememberSearch();
+  if (!importedAppointment) rememberSearch();
   checkNow(true);
 });
 function clearResults() {
@@ -203,6 +209,7 @@ function clearResults() {
 diagnosis.addEventListener("click", () => {
   clearResults();
   diagnosis.value = "";
+  importedAppointment = false;
   medications.replaceChildren();
   nextId = 1;
   addMedication();
@@ -213,12 +220,40 @@ form.addEventListener("input", event => {
     clearResults();
     return;
   }
+  const row = event.target.closest(".medication-row");
+  if (row?.dataset.productName) {
+    row.dataset.productName = "";
+    updateLabels();
+  }
   clearTimeout(pendingCheck);
   check.invalidate();
   showDuplicateErrors();
   result.textContent = "Prescription changed. Updating results…";
   pendingCheck = setTimeout(checkNow, 300);
 });
+document.querySelector("#appointment-id").addEventListener("input", clearResults);
+document.querySelector("#appointment-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  clearResults();
+  diagnosis.value = "";
+  medications.replaceChildren();
+  nextId = 1;
+  addMedication();
+  addMedication();
+  const appointmentId = document.querySelector("#appointment-id").value.trim();
+  const outcome = await check([], "", { appointment_id: appointmentId });
+  if (!outcome.clinicPrescription) return;
+  const { knownDiagnosis, products } = outcome.clinicPrescription;
+  importedAppointment = true;
+  diagnosis.value = knownDiagnosis;
+  medications.replaceChildren();
+  nextId = 1;
+  for (const product of products) {
+    addMedication(product.ingredients.join("\n"), product.name);
+  }
+  showDuplicateErrors(outcome.duplicates);
+});
+
 document.querySelector("#check-payload").addEventListener("click", () => {
   const error = document.querySelector("#payload-error");
   error.hidden = true;

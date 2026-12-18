@@ -14,8 +14,11 @@ import json
 import os
 from pathlib import Path
 import re
+from urllib.error import URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 SOURCE = "https://ddinter2.scbdd.com/"
+CLINIC_URL = "https://api30.slashdr.com//medinteractiontest"
 CATEGORIES = "ABDHLPRV"
 COLUMNS = {"DDInterID_A", "Drug_A", "DDInterID_B", "Drug_B", "Level"}
 PRIORITY = {"Major": 0, "Moderate": 1, "Minor": 2, "Unknown": 3}
@@ -193,7 +196,56 @@ def check_payload(checker, payload):
             link += "checker/result/" + "-".join(ids) + "/"
     response = {"status": max(row["status"] for row in rows), "message": message,
                 "link": link, "data": rows}
-    return {"response": response, "details": details}
+    return {"response": response, "details": details, "products": products}
+
+
+class ClinicUnavailable(Exception):
+    pass
+
+
+class NoClinicRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def fetch_appointment(appointment_id):
+    if not isinstance(appointment_id, (str, int)) or isinstance(appointment_id, bool):
+        raise ValueError("Enter a numeric appointment ID.")
+    appointment_id = str(appointment_id).strip()
+    if not re.fullmatch(r"[0-9]{1,20}", appointment_id):
+        raise ValueError("Enter a numeric appointment ID.")
+    token = os.getenv("CLINIC_API_TOKEN")
+    authorization = os.getenv("CLINIC_API_AUTHORIZATION")
+    if not token or not authorization:
+        raise ClinicUnavailable("Clinic API credentials are missing from the server configuration.")
+    request = Request(
+        CLINIC_URL,
+        data=json.dumps({"appointment_id": appointment_id}).encode("utf-8"),
+        headers={"token": token, "Authorization": authorization, "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with build_opener(NoClinicRedirect()).open(request, timeout=25) as response:
+            body = response.read(1024 * 1024 + 1)
+        if len(body) > 1024 * 1024:
+            raise ClinicUnavailable("Clinic prescription response exceeded the supported size.")
+        payload = json.loads(body)
+    except (OSError, URLError, ValueError) as exc:
+        raise ClinicUnavailable("Clinic prescription lookup failed. Check the appointment ID, API credentials and service availability.") from exc
+
+    if isinstance(payload, dict) and "medicines" not in payload:
+        payload = payload.get("data")
+    if isinstance(payload, list) and len(payload) == 1:
+        payload = payload[0]
+    if not isinstance(payload, dict) or not isinstance(payload.get("medicines"), list):
+        raise ClinicUnavailable("The clinic API did not return a prescription with medicines.")
+    returned_id = payload.get("appointment_id")
+    if returned_id is not None and str(returned_id) != appointment_id:
+        raise ClinicUnavailable("The clinic API returned a different appointment.")
+    known = payload.get("known_diagnosis") or ""
+    if not isinstance(known, str):
+        raise ClinicUnavailable("The clinic API returned an invalid known diagnosis.")
+    return {"medicines": payload["medicines"], "known_diagnosis": known}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -221,7 +273,7 @@ class Handler(SimpleHTTPRequestHandler):
         return False
 
     def do_POST(self):
-        if self.path not in ("/api/interactions", "/api/prescription", "/api/prescription?details=1"):
+        if self.path not in ("/api/interactions", "/api/prescription", "/api/prescription?details=1", "/api/appointment", "/api/appointment?details=1"):
             self.respond(404, {"error": "Unknown endpoint."})
             return
         try:
@@ -229,6 +281,25 @@ class Handler(SimpleHTTPRequestHandler):
             if not 0 < size <= 256 * 1024:
                 raise ValueError()
             payload = json.loads(self.rfile.read(size))
+            if self.path.startswith("/api/appointment"):
+                try:
+                    if not isinstance(payload, dict):
+                        raise ValueError("Send an appointment_id.")
+                    prescription = fetch_appointment(payload.get("appointment_id"))
+                except ValueError as exc:
+                    self.respond(400, {"status": 4, "message": str(exc), "link": "", "data": []})
+                    return
+                except ClinicUnavailable as exc:
+                    self.respond(502, {"status": 4, "message": str(exc), "link": "", "data": []})
+                    return
+                try:
+                    result = check_payload(self.checker, prescription)
+                except ValueError:
+                    self.respond(502, {"status": 4, "message": "The clinic prescription has missing or invalid medicine details.", "link": "", "data": []})
+                    return
+                result["knownDiagnosis"] = prescription["known_diagnosis"]
+                self.respond(200, result if self.path.endswith("?details=1") else result["response"])
+                return
             if self.path.startswith("/api/prescription"):
                 try:
                     result = check_payload(self.checker, payload)

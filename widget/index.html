@@ -24,6 +24,9 @@ button { padding: .75rem 1.15rem; background: #164a60; color: white; font: inher
 .remove { padding: .3rem .65rem; border-radius: .3rem; }
 .actions { justify-content: flex-start; margin-top: 1rem; }
 a { color: #164a60; }
+#appointment-form { margin-bottom: 1.5rem; }
+.appointment-controls { display: flex; gap: .75rem; margin-top: .4rem; flex-wrap: wrap; }
+.appointment-controls input { flex: 1; min-width: 12rem; padding: .75rem; font: inherit; border: 1px solid #69828d; border-radius: .4rem; }
 #payload-panel { margin-bottom: 1.5rem; }
 #payload-panel summary { cursor: pointer; font-weight: 650; }
 #payload-panel label { display: block; margin-top: .8rem; }
@@ -31,6 +34,13 @@ a { color: #164a60; }
 </style>
 <main>
   <h1>Prescription interaction check</h1>
+  <form id="appointment-form">
+    <label for="appointment-id">Appointment ID</label>
+    <div class="appointment-controls">
+      <input id="appointment-id" inputmode="numeric" pattern="[0-9]{1,20}" autocomplete="off" required>
+      <button type="submit">Fetch &amp; check</button>
+    </div>
+  </form>
   <details id="payload-panel">
     <summary>Check prescription JSON</summary>
     <label for="payload">Prescription payload</label>
@@ -55,5 +65,5 @@ a { color: #164a60; }
     <p>Checker unavailable. Start the server and open the URL printed in the terminal.</p>
   </section>
 </main>
-<script type="module" src="./prescription.js?v=prescription-api"></script>
+<script type="module" src="./prescription.js?v=appointment-lookup"></script>
 </html>

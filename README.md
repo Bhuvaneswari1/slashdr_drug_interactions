@@ -93,3 +93,27 @@ response JSON. The browser sends only the product names and generic fields;
 it uses the optional diagnoses locally for manual review. API clients can
 also call `/api/prescription?details=1` to receive both the response and
 the full pair audit in a JSON object.
+
+
+## Fetch an appointment from Slashdr
+
+Set these server environment variables (in Render, use the Environment page):
+
+- `CLINIC_API_TOKEN` — value of the clinic API's `token` header
+- `CLINIC_API_AUTHORIZATION` — exact value of its `Authorization` header
+
+The app sends a POST to the configured Slashdr prescription endpoint
+with `{"appointment_id":"1327775"}`. The clinic credentials are server-side.
+The source response may be a prescription object or a `data` object/single-item
+array containing one prescription. The integration extracts only the medication
+products and known diagnosis for the assistant.
+
+In the browser, enter an appointment ID and click **Fetch & check**.
+The known diagnosis and product rows are populated automatically, with one
+active ingredient per line. Results include all pair outcomes and the JSON
+response. Imported prescriptions are excluded from browser search history.
+
+Programmatic callers can POST the appointment ID to `/api/appointment` using
+the assistant's existing HTTP Basic authentication. The response is the same
+four-field status envelope documented above. Add `?details=1` to retrieve
+the normalized products, known diagnosis, and pair-by-pair report too.

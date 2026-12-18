@@ -22,9 +22,10 @@ export function createInteractionPanel(container, endpoint = "/api/interactions"
       line("p", "Enter up to 200 ingredient entries, with up to 200 characters per entry.", "ddi ddi-unknown");
       return { status: "invalid" };
     }
-    line("p", "Checking prescription…");
+    const appointment = prescription && Object.hasOwn(prescription, "appointment_id");
+    line("p", appointment ? "Fetching appointment and checking interactions…" : "Checking prescription…");
     try {
-      const response = await fetch(prescription ? "/api/prescription?details=1" : endpoint, {
+      const response = await fetch(appointment ? "/api/appointment?details=1" : prescription ? "/api/prescription?details=1" : endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(prescription || { ingredients }),
@@ -142,7 +143,7 @@ export function createInteractionPanel(container, endpoint = "/api/interactions"
         line("h2", "Prescription API response");
         line("pre", JSON.stringify(body.response, null, 2), "api-payload");
       }
-      return result;
+      return appointment ? { ...result, clinicPrescription: { products: body.products, knownDiagnosis: body.knownDiagnosis } } : result;
     } catch {
       if (request !== currentRequest) return { status: "superseded" };
       container.replaceChildren();
